@@ -629,3 +629,95 @@ article button:last-child {
 .focus header b {
   overflow-wrap: anywhere;
 }
+header h1,
+header h1 span {
+  min-width: 0;
+}
+header h1 span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+dialog:has(.profiles) {
+  width: min(92vw, 440px);
+  padding: 0;
+}
+.profiles {
+  --pad: clamp(21px, 6vw, 32px);
+  padding: var(--pad);
+}
+.welcome-art {
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 24px;
+  padding: var(--pad);
+  height: 138px;
+  background:
+    linear-gradient(105deg, #e4f8e9 23%, transparent 62%),
+    url(forest.png) right 46% / 68% auto no-repeat,
+    #d6f7e3;
+}
+.welcome-art b {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 19px;
+}
+.welcome-art svg,
+.person svg:first-child {
+  color: #328e50;
+}
+.profiles p {
+  margin: 8px 0 18px;
+}
+.profiles label {
+  border: 0;
+  font-weight: 600;
+  padding-bottom: 0;
+}
+.profiles input:focus {
+  outline: 2px solid #53a978;
+  outline-offset: 1px;
+}
+.profile-name label {
+  border: 0;
+}
+.profile-name input {
+  min-width: 0;
+  flex: 1;
+}
+.profiles form button {
+  width: 100%;
+  margin-top: 6px;
+}
+.profiles .primary {
+  padding: 13px;
+  font-size: 16px;
+}
+.person {
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  background: #f7f9f5;
+}
+.person:disabled {
+  cursor: default;
+  background: var(--mint);
+}
+.person span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.person small,
+.person strong,
+.local-note {
+  font-size: 13px;
+  font-weight: 400;
+}
+.local-note {
+  margin-top: 14px;
+  border-top: 1px solid #e6ece5;
+  padding-top: 14px;
+}
+#profileError {
+  color: #a13d24;
+  font-size: 14px;
+}

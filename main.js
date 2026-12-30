@@ -1,4 +1,5 @@
 import { fsrs, createEmptyCard } from "ts-fsrs";
+import { openProfiles } from "./profiles.js";
 import {
   createIcons,
   House,
@@ -54,8 +55,7 @@ const $ = (s) => document.querySelector(s),
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;"),
   paint = () => createIcons({ icons });
-const K = "wcz1",
-  words = Object.keys(lex),
+const words = Object.keys(lex),
   titles = {
     cet4: "大学英语四级",
     cet6: "大学英语六级",
@@ -71,7 +71,7 @@ for (let k in titles)
   base[k] = words.filter((w) => lex[w][2].split(" ").includes(k));
 base.daily = words.slice(0, 1000);
 titles.daily = "日常高频 1000";
-let s = JSON.parse(localStorage.getItem(K)) || {
+const newLearner = (name = "学习者") => ({
   books: {},
   defs: {},
   active: ["cet4"],
@@ -83,15 +83,22 @@ let s = JSON.parse(localStorage.getItem(K)) || {
   rate: 0.9,
   mode: "自由回忆",
   order: "词频优先",
-  name: "学习者",
-};
-const save = () => {
+  name,
+});
+const profiles = openProfiles();
+const s = profiles.current ?? newLearner();
+let unsaved = false;
+function save(data = s) {
   try {
-    localStorage.setItem(K, JSON.stringify(s));
-  } catch {
-    alert("保存失败，请导出备份并检查浏览器存储空间。");
+    profiles.write(data);
+    unsaved = false;
+    return true;
+  } catch (error) {
+    unsaved = true;
+    alert(error.message);
+    return false;
   }
-};
+}
 const list = (k) =>
     k == "stars" ? s.stars : base[k] || s.books[k]?.words || [],
   name = (k) => (k == "stars" ? "我的生词本" : titles[k] || s.books[k]?.name),
@@ -430,24 +437,88 @@ function report() {
       .join("") || "开始学习后生成档案"
   }</section>`;
 }
+function switchLearner(id, data) {
+  if (unsaved && !save()) return;
+  try {
+    profiles.select(id, data);
+    location.reload();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+function profileDialog(first = false) {
+  const rows = first
+    ? ""
+    : profiles
+        .list()
+        .map(
+          ({ id, name, count }) =>
+            `<button type="button" class="person" data-do="learner:${id}" ${id === profiles.key ? "disabled" : ""}>
+      ${ic("sprout")}<span>${esc(name)}<small>已学 ${count} 词</small></span>
+      ${id === profiles.key ? "<strong>当前</strong>" : ic("chevron-right")}
+    </button>`,
+        )
+        .join("");
+  modal.innerHTML = `<div class="profiles">
+    ${first ? `<div class="welcome-art"><b>${ic("sprout")}万词斩</b></div>` : btn("close", ic("x"), "close")}
+    <h2 id="profileTitle">${first ? "你好，怎么称呼你？" : "切换本地档案"}</h2>
+    <p>${first ? "只填一次，下次打开就能接着学。" : "使用这个浏览器的人都能切换档案。每个人的学习进度单独保存。"}</p>
+    ${rows}
+    <form id="learnerForm">
+      <label for="learnerName">${first ? "用户名" : "新建档案"}</label>
+      <input id="learnerName" autocomplete="off" maxlength="24" placeholder="输入用户名" aria-describedby="profileError">
+      <small id="profileError" role="alert"></small>
+      <button type="submit" class="primary">${first ? "保存并进入" : "创建并切换"} ${ic("arrow-right")}</button>
+      ${first ? '<button type="button" data-do="guest">先体验，稍后设置</button>' : ""}
+    </form>
+    <small class="local-note">无需密码。进度仅保存在本浏览器，换设备时请先导出备份。</small>
+  </div>`;
+  modal.setAttribute("aria-labelledby", "profileTitle");
+  modal.oncancel = first ? () => save() : null;
+  modal.onclose = () => {
+    modal.oncancel = null;
+    modal.removeAttribute("aria-labelledby");
+    modal.onclose = null;
+  };
+  $("#learnerForm").onsubmit = (event) => {
+    event.preventDefault();
+    const value = $("#learnerName").value.trim();
+    const error = profiles.checkName(value, first);
+    $("#profileError").textContent = error;
+    if (error) return $("#learnerName").focus();
+    if (!first) return switchLearner(null, newLearner(value));
+    if (!save({ ...s, name: value })) return;
+    s.name = value;
+    modal.close();
+    render();
+  };
+  modal.showModal();
+  paint();
+}
 function settings() {
-  return `<section><h2>学习设置</h2>${[
-    ["昵称", "nickname", s.name],
-    ["每日新词上限", "goal", s.goal],
-    ["每日时间预算（分钟）", "minutes", s.minutes],
-  ]
-    .map(
-      ([t, id, v]) =>
-        `<label>${t}<input id="${id}" value="${esc(v)}" type="${id == "nickname" ? "text" : "number"}"></label>`,
-    )
-    .join(
-      "",
-    )}<label>目标记忆保持率 ${select("rate", ["80%", "90%", "95%"], s.rate * 100 + "%")}</label><label>学习顺序 ${select("order", orders, s.order)}</label><label>学习模式 ${select("mode", modes, s.mode)}</label><p>FSRS 根据每次评分安排复习。时间紧张时优先复习，按新词 30 秒、复习 12 秒估算剩余新词量。</p>${btn("save", "保存设置", "primary")}</section><section><h2>本地数据</h2><p>仅保存在当前浏览器，请定期备份。恢复会覆盖当前记录。</p>${btn("export", "导出备份", "soft")}<input type="file" id="restore" accept=".json"></section>`;
+  return `<section><div class="row wrap"><h2>本地档案</h2>${btn("profiles", "切换 / 新建档案", "soft")}</div>
+    <div class="row profile-name"><label for="nickname">用户名</label><input id="nickname" maxlength="24" value="${esc(s.name)}">${btn("rename", "保存", "soft")}</div>
+    <small>改名会保留当前进度。多人共用设备时，请为每个人新建档案。</small>
+    </section><section><h2>学习设置</h2>${[
+      ["每日新词上限", "goal", s.goal],
+      ["每日时间预算（分钟）", "minutes", s.minutes],
+    ]
+      .map(
+        ([t, id, v]) =>
+          `<label>${t}<input id="${id}" value="${esc(v)}" type="number"></label>`,
+      )
+      .join(
+        "",
+      )}<label>目标记忆保持率 ${select("rate", ["80%", "90%", "95%"], s.rate * 100 + "%")}</label><label>学习顺序 ${select("order", orders, s.order)}</label><label>学习模式 ${select("mode", modes, s.mode)}</label><p>FSRS 根据每次评分安排复习。时间紧张时优先复习，按新词 30 秒、复习 12 秒估算剩余新词量。</p>${btn("save", "保存设置", "primary")}</section><section><h2>备份与迁移</h2><p>清理浏览器数据或换设备前，请先导出「<span id="backupName">${esc(s.name)}</span>」的备份。恢复只覆盖当前档案的学习数据，保留用户名。</p>${btn("export", "导出当前档案", "soft")}<label for="restore">恢复备份</label><input type="file" id="restore" accept=".json"></section>`;
 }
 function render() {
   if (page == 1) return study();
   scope = "";
-  app.innerHTML = `<aside><h2>${ic("sprout")}万词斩</h2>${nav.map((t, i) => btn("p" + i, ic(symbols[i]) + "<span>" + t + "</span>", i == page ? "active" : "")).join("")}</aside><main><header class="row"><h1>${page ? nav[page] : ic("sun") + esc(s.name) + "，你好"}</h1><div class="row"><span class="badge">${ic("flame")} 连续学习 ${streak()} 天</span>${btn("p6", "", "avatar")}</div></header>${[home, null, library, calendar, report, forest, settings][page]()}</main>`;
+  app.innerHTML = `<aside><h2>${ic("sprout")}万词斩</h2>${nav.map((t, i) => btn("p" + i, ic(symbols[i]) + "<span>" + t + "</span>", i == page ? "active" : "")).join("")}</aside><main><header class="row"><h1>${page ? nav[page] : ic("sun") + "<span>" + esc(s.name) + "，你好</span>"}</h1><div class="row"><span class="badge">${ic("flame")} 连续学习 ${streak()} 天</span><button data-do="p6" class="avatar" aria-label="本地档案与设置" title="本地档案与设置"></button></div></header>${profiles.available && !unsaved ? "" : '<small role="alert">当前改动无法保存，请在设置里导出备份。</small>'}${[home, null, library, calendar, report, forest, settings][page]()}</main>`;
+  if (page === 6)
+    $("#nickname").oninput = () => {
+      $('[data-do="rename"]').textContent = "保存";
+    };
   paint();
 }
 
@@ -644,6 +715,14 @@ function act(a) {
     return page == 1 ? start() : render();
   }
   switch (op) {
+    case "profiles":
+      return profileDialog();
+    case "learner":
+      return switchLearner(k);
+    case "guest":
+      save();
+      modal.close();
+      return render();
     case "close":
       return modal.close();
     case "day":
@@ -727,8 +806,22 @@ function act(a) {
         ? s.stars.filter((x) => x != w)
         : [...s.stars, w];
       break;
-    case "save":
-      s.name = $("#nickname").value.trim() || "学习者";
+    case "rename":
+    case "save": {
+      const value = $("#nickname").value.trim();
+      const error = profiles.checkName(value, true);
+      if (error) {
+        alert(error);
+        return $("#nickname").focus();
+      }
+      s.name = value;
+      if (op === "rename") {
+        if (!save()) return;
+        $("#nickname").value = value;
+        $('[data-do="rename"]').textContent = "已保存";
+        $("#backupName").textContent = value;
+        return;
+      }
       s.goal = Math.max(0, Math.min(500, Math.floor(+$("#goal").value)));
       s.minutes = Math.max(1, Math.min(600, Math.floor(+$("#minutes").value)));
       s.rate = parseInt($("#rate").value) / 100;
@@ -736,12 +829,18 @@ function act(a) {
       s.mode = $("#mode").value;
       page = 0;
       break;
+    }
     case "export": {
       let link = document.createElement("a");
       link.href = URL.createObjectURL(
         new Blob([JSON.stringify(s)], { type: "application/json" }),
       );
-      link.download = "万词斩-" + today() + ".json";
+      link.download =
+        "万词斩-" +
+        s.name.replace(/[<>:"/\\|?*]/g, "_") +
+        "-" +
+        today() +
+        ".json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       return;
@@ -793,16 +892,19 @@ document.onchange = async (e) => {
         ![0.8, 0.9, 0.95].includes(v.rate)
       )
         throw Error();
-      if (confirm("确定用备份覆盖当前所有数据？")) {
-        localStorage.setItem(K, JSON.stringify(v));
+      if (
+        confirm(`确定用备份覆盖「${s.name}」的学习数据？其他档案不受影响。`) &&
+        save({ ...v, name: s.name })
+      )
         location.reload();
-      }
     } catch {
       alert("无法读取备份，请检查文件或可用空间。");
     }
   }
 };
 document.onkeydown = (e) => {
+  if (e.target.id === "nickname" && e.key === "Enter" && !e.isComposing)
+    return act("rename");
   if (page != 1 || modal.open || e.repeat) return;
   if (e.key == "Escape") return act("p0");
   if (!w) return;
@@ -824,6 +926,7 @@ setInterval(() => {
   else if (page == 1 && !w && stats().reviews.length) advance();
 }, 30000);
 render();
+if (!profiles.current && profiles.available) profileDialog(true);
 
 function curve(a, f) {
   if (!a.length) return "";
