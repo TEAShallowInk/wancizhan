@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "exceljs": "^4.4.0",
+    "lucide": "^1.96.0",
+    "playwright": "^1.66.1",
+    "ts-fsrs": "^6.0.1"
+  },
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=app.js && node package.cjs",
+    "test": "node test.cjs"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}

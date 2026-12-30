@@ -1,0 +1,10 @@
+node_modules/
+.cache/
+.env*
+*.log
+万词斩*.json
+万词斩.html
+*.xlsx
+*.csv
+.DS_Store
+Thumbs.db
